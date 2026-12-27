@@ -22,6 +22,6 @@ class PorscheResponse(Response):
         data = {
             "code": self.business_code,
             "data": data,
-            "message": code.label if message is None else message,
+            "message": self.business_code.label if message is None else message,
         }
         super().__init__(data, status, template_name, headers, exception, content_type)
