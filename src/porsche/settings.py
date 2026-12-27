@@ -13,6 +13,7 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 import logging
 import os
 from pathlib import Path
+from urllib.parse import quote
 
 from rest_framework import ISO_8601
 
@@ -181,7 +182,6 @@ DATABASES = {
     "postgres": {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": APP,
-        "DB": None,
         "USER": None,
         "PASSWORD": None,
         "HOST": None,
@@ -208,8 +208,6 @@ REDIS_HOST = None
 REDIS_PORT = None
 REDIS_USER = None
 REDIS_PASSWORD = None
-REDIS_URL = f"{REDIS_USER}:{REDIS_PASSWORD}@{REDIS_HOST}:{REDIS_PORT}"
-REDIS_SAFE_URL = f"{REDIS_USER}@{REDIS_HOST}:{REDIS_PORT}"
 
 CACHES = {
     "default": {
@@ -221,7 +219,7 @@ CACHES = {
         "KEY_PREFIX": APP,
         "TIMEOUT": 3600,
         "VERSION": 1,
-        "LOCATION": f"redis://{REDIS_URL}",
+        "LOCATION": None,  # 由 derive_settings 生成
         "OPTIONS": {
             "db": 1,
             "pool_class": "redis.BlockingConnectionPool",
@@ -233,10 +231,10 @@ CACHES = {
         "KEY_PREFIX": APP,
         "TIMEOUT": 3600,
         "VERSION": 1,
-        "LOCATION": f"redis://{REDIS_SAFE_URL}/2",
+        "LOCATION": None,  # 由 derive_settings 生成
         "OPTIONS": {
             "CLIENT_CLASS": "django_redis.client.DefaultClient",
-            "PASSWORD": f"{REDIS_PASSWORD}",
+            "PASSWORD": None,  # 由 derive_settings 生成
             "SERIALIZER": "django_redis.serializers.json.JSONSerializer",
             "COMPRESSOR": "django_redis.compressors.zlib.ZlibCompressor",
             "IGNORE_EXCEPTIONS": True,
@@ -249,9 +247,9 @@ CACHES = {
 }
 
 CACHEOPS_REDIS = {
-    "host": REDIS_HOST,
-    "port": REDIS_PORT,
-    "password": REDIS_PASSWORD,
+    "host": None,  # host、port、username、password 由 derive_settings 生成
+    "port": None,
+    "password": None,
     "db": 3,
     "socket_timeout": 3,
 }
@@ -373,6 +371,34 @@ FASTMCP = {
     "ENABLE_NEW_OPENAPI_PARSER": True,
 }
 
+
+def derive_settings(loaded):
+    """依赖环境变量的派生配置。必须在 Dynaconf 加载完环境变量之后计算。"""
+    host, port = loaded.REDIS_HOST, loaded.REDIS_PORT
+    user = None if loaded.REDIS_USER is None else str(loaded.REDIS_USER)
+    password = None if loaded.REDIS_PASSWORD is None else str(loaded.REDIS_PASSWORD)
+
+    auth = ""
+    if user or password:
+        auth = quote(user or "", safe="") + (f":{quote(password, safe='')}" if password else "") + "@"
+
+    caches = loaded.CACHES.to_dict()
+    caches["redis"]["LOCATION"] = f"redis://{auth}{host}:{port}"
+    caches["django_redis"]["LOCATION"] = f"redis://{quote(user or '', safe='')}@{host}:{port}/2"
+    caches["django_redis"]["OPTIONS"]["PASSWORD"] = password
+
+    cacheops_redis = loaded.CACHEOPS_REDIS.to_dict() | {"host": host, "port": port, "password": password}
+    if user:
+        cacheops_redis["username"] = user
+
+    # 配置了 PostgreSQL 地址时启用它，否则保持 SQLite
+    databases = loaded.DATABASES.to_dict()
+    if databases["postgres"].get("HOST") and databases["default"]["ENGINE"] == databases["sqlite"]["ENGINE"]:
+        databases["default"] = databases["postgres"]
+
+    return {"CACHES": caches, "CACHEOPS_REDIS": cacheops_redis, "DATABASES": databases}
+
+
 # HERE STARTS DYNACONF EXTENSION LOAD
 import dynaconf
 
@@ -380,5 +406,6 @@ settings = dynaconf.DjangoDynaconf(
     __name__,
     envvar_prefix=APP,
     load_dotenv=True,
+    post_hooks=[derive_settings],
 )
 # HERE ENDS DYNACONF EXTENSION LOAD (No more code below this line)
