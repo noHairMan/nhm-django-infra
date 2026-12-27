@@ -10,9 +10,10 @@ from unittest.mock import MagicMock, patch
 
 import httpx
 from django.core.management import call_command
+from django.test import SimpleTestCase
 
 from porsche.core.restframework import PorscheAPITestCase
-from porsche.management.commands.mcp import Command
+from porsche.management.commands.mcp import Command, forward_authorization
 
 
 class TestMcp(PorscheAPITestCase):
@@ -31,17 +32,21 @@ class TestMcp(PorscheAPITestCase):
             patch("porsche.management.commands.mcp.settings.LOG_LEVEL", "INFO"),
             patch("porsche.management.commands.mcp.httpx.AsyncClient") as async_client,
         ):
-            Command().handle(base_url="http://example.test", api_version="v1", port=3002)
+            Command().handle(base_url="http://example.test", api_version="v1", host="127.0.0.1", port=3002)
 
         generator.assert_called_once_with(api_version="v1")
         generator_instance.get_schema.assert_called_once_with(public=True)
         fastmcp.FastMCP.from_openapi.assert_called_once()
         fastmcp.FastMCP.from_openapi.return_value.run.assert_called_once_with(
             transport="streamable-http",
-            host="0.0.0.0",
+            host="127.0.0.1",
             port=3002,
+            log_level="INFO",
         )
-        async_client.assert_called_once_with(base_url="http://example.test")
+        async_client.assert_called_once_with(
+            base_url="http://example.test",
+            event_hooks={"request": [forward_authorization]},
+        )
 
     @staticmethod
     def _is_port_available(port):
@@ -79,6 +84,7 @@ class TestMcp(PorscheAPITestCase):
         parser = command.create_parser("manage.py", "mcp")
         args = parser.parse_args([])
         self.assertEqual(args.port, 3002)
+        self.assertEqual(args.host, "127.0.0.1")
         self.assertEqual(args.base_url, "http://localhost:8000")
         args = parser.parse_args(["--port", "3003"])
         self.assertEqual(args.port, 3003)
@@ -104,8 +110,29 @@ class TestMcp(PorscheAPITestCase):
             service_started, working_endpoint, error_msg = await self._wait_for_fastmcp_service(service_url, thread)
 
             if not service_started:
-                if await self._check_process_health(thread):
-                    self.fail(f"FastMCP服务启动失败: {error_msg} at {service_url}")
+                self.fail(f"FastMCP服务启动失败: {error_msg} at {service_url}")
 
             if thread.is_alive():
                 thread.join(timeout=5.0)
+
+
+class TestForwardAuthorization(SimpleTestCase):
+    @staticmethod
+    async def forward(**get_http_request) -> httpx.Request:
+        request = httpx.Request("GET", "http://example.test/api/tag/")
+        with patch("fastmcp.server.dependencies.get_http_request", **get_http_request):
+            await forward_authorization(request)
+        return request
+
+    async def test_forwards_caller_credentials(self):
+        caller = MagicMock(headers={"authorization": "Basic abc"})
+        request = await self.forward(return_value=caller)
+        self.assertEqual(request.headers["Authorization"], "Basic abc")
+
+    async def test_without_credentials(self):
+        request = await self.forward(return_value=MagicMock(headers={}))
+        self.assertNotIn("Authorization", request.headers)
+
+    async def test_outside_of_http_request(self):
+        request = await self.forward(side_effect=RuntimeError)
+        self.assertNotIn("Authorization", request.headers)

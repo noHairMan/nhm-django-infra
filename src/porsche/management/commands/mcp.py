@@ -7,6 +7,18 @@ from django.core.management.base import BaseCommand
 from drf_spectacular.settings import spectacular_settings
 
 
+async def forward_authorization(request: httpx.Request) -> None:
+    """把 MCP 调用方的 `Authorization` 头原样转发给后端 API，服务自身不保存任何凭据。"""
+    from fastmcp.server.dependencies import get_http_request
+
+    try:
+        authorization = get_http_request().headers.get("authorization")
+    except RuntimeError:  # 不在 HTTP 请求上下文中
+        return
+    if authorization:
+        request.headers["Authorization"] = authorization
+
+
 class Command(BaseCommand):
     # can use `npx @modelcontextprotocol/inspector uv run` for test
     help = "Run MCP server"
@@ -18,6 +30,13 @@ class Command(BaseCommand):
             default="http://localhost:8000",
             type=str,
             help="backend server url",
+        )
+        parser.add_argument(
+            "--host",
+            dest="host",
+            default="127.0.0.1",
+            type=str,
+            help="mcp server bind address",
         )
         parser.add_argument(
             "--port",
@@ -49,11 +68,18 @@ class Command(BaseCommand):
 
         generator = spectacular_settings.DEFAULT_GENERATOR_CLASS(api_version=options["api_version"])
         openapi_spec = generator.get_schema(public=spectacular_settings.SERVE_PUBLIC)
-        client = httpx.AsyncClient(base_url=options["base_url"])
+        client = httpx.AsyncClient(
+            base_url=options["base_url"],
+            event_hooks={"request": [forward_authorization]},
+        )
         mcp = FastMCP.from_openapi(
             openapi_spec=openapi_spec,
             client=client,
             name="MCP Server",
+        )
+        mcp.run(
+            transport="streamable-http",
+            host=options["host"],
+            port=options["port"],
             log_level=settings.LOG_LEVEL,
         )
-        mcp.run(transport="streamable-http", host="0.0.0.0", port=options["port"])
