@@ -14,3 +14,12 @@ class Tag(PorscheModel):
 
     name = models.CharField(max_length=20, verbose_name=gettext_lazy("标签名称"))
     category = models.CharField(max_length=20, verbose_name=gettext_lazy("标签类型"))
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["name", "category"],
+                condition=models.Q(deleted=False),
+                name="porsche_tag_unique_name_category",
+            ),
+        ]

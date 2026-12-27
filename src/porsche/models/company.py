@@ -11,6 +11,13 @@ class Company(PorscheModel):
 
     class Meta:
         default_related_name = "company"  # just for coverage
+        constraints = [
+            models.UniqueConstraint(
+                fields=["name"],
+                condition=models.Q(deleted=False),
+                name="porsche_company_unique_name",
+            ),
+        ]
 
 
 class CompanyTag(PorscheModel):

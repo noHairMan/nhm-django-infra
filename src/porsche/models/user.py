@@ -41,4 +41,16 @@ class User(PorscheModel, AbstractUser):
     REQUIRED_FIELDS = ["email", "phone", "role"]
 
     class Meta:
-        pass
+        # 邮箱和手机号允许留空，空串不参与唯一性判断
+        constraints = [
+            models.UniqueConstraint(
+                fields=["email"],
+                condition=models.Q(deleted=False) & ~models.Q(email=""),
+                name="porsche_user_unique_email",
+            ),
+            models.UniqueConstraint(
+                fields=["phone"],
+                condition=models.Q(deleted=False) & ~models.Q(phone=""),
+                name="porsche_user_unique_phone",
+            ),
+        ]
