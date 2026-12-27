@@ -22,7 +22,7 @@ class Role(PorscheModel):
 
 
 class UserManager(PorscheManager, _UserManager):
-    def create_superuser(self, username, email=..., password=..., **extra_fields):
+    def create_superuser(self, username, email=None, password=None, **extra_fields):
         role_id = extra_fields.pop("role", None)
         if role_id:
             extra_fields["role"] = get_object(Role, role_id)

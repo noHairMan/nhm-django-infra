@@ -30,12 +30,16 @@ class PhoneValidator:
             self.code = code
         self.strict = strict
 
+    @staticmethod
+    def clean(value: str) -> str:
+        """去除可能的空格和分隔符"""
+        return re.sub(r"[\s\-\(\)]", "", str(value))
+
     def __call__(self, value: str):
         if not value:
             raise ValidationError(self.message, code=self.code, params={"value": value})
 
-        # 去除可能的空格和特殊字符
-        cleaned_value = re.sub(r"[\s\-\(\)]", "", str(value))
+        cleaned_value = self.clean(value)
 
         # 基本格式检查
         if len(cleaned_value) != 11:

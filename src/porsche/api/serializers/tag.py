@@ -15,7 +15,8 @@ class TagCreateSerializer(PorscheModelSerializer):
 
     class Meta:
         model = Tag
-        fields = ["name", "category"]
+        fields = ["uid", "name", "category"]
+        read_only_fields = ["uid"]
         validators = [
             PorscheUniqueTogetherValidator(
                 queryset=Tag.objects.all(),

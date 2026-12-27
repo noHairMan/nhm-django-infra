@@ -55,11 +55,17 @@ class PorschePhoneField(CharField):
         validator = PhoneValidator(message=self.error_messages["invalid"])
         self.validators.append(validator)
 
+    def to_internal_value(self, data) -> str:
+        # 校验和入库使用同一个清洗后的值
+        return PhoneValidator.clean(super().to_internal_value(data))
+
 
 class PorschePasswordField(CharField):
     default_error_messages = {"invalid": gettext_lazy("Enter a valid password.")}
 
     def __init__(self, **kwargs):
+        # Basic 认证不会裁剪密码，这里也不能裁剪，否则注册后无法登录
+        kwargs.setdefault("trim_whitespace", False)
         super().__init__(**kwargs)
         validator = PasswordValidator(message=self.error_messages["invalid"], min_length=8, require_lowercase=True)
         self.validators.append(validator)

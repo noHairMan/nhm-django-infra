@@ -1,4 +1,5 @@
 from django.contrib.auth.hashers import make_password
+from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.utils.translation import gettext_lazy
 from rest_framework import serializers
 
@@ -26,7 +27,8 @@ class RoleRetrieveSerializer(PorscheModelSerializer):
 
 user_validators = [
     PorscheUniqueTogetherValidator(
-        queryset=User.objects.all(),
+        # 软删除用户的用户名仍占用数据库唯一约束
+        queryset=User._objects.all(),
         fields=["username"],
     ),
     PorscheUniqueTogetherValidator(
@@ -61,7 +63,8 @@ class UserCreateSerializer(PorscheModelSerializer):
 
     class Meta:
         model = User
-        fields = ("username", "password", "phone", "email", "role")
+        fields = ("uid", "username", "password", "phone", "email", "role")
+        read_only_fields = ("uid",)
         validators = user_validators
 
     def create(self, validated_data):
@@ -70,7 +73,7 @@ class UserCreateSerializer(PorscheModelSerializer):
 
 
 class UserUpdateSerializer(PorscheModelSerializer):
-    username = serializers.CharField(max_length=150)
+    username = serializers.CharField(max_length=150, validators=[UnicodeUsernameValidator()])
     phone = PorschePhoneField()
     email = serializers.EmailField()
 
