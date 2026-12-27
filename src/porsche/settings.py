@@ -27,7 +27,8 @@ VERSION = "1.0.0"
 # See https://docs.djangoproject.com/en/5.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-vq(!affi377e+3)-dm5$h1mek#z12v&h+4lcr+3+0^2@!z2k4)"
+# 仅用于本地开发，部署时必须通过 PORSCHE_SECRET_KEY 覆盖
+SECRET_KEY = "django-insecure-development-only-do-not-use-in-production"
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = False

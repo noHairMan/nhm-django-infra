@@ -9,7 +9,7 @@ services:
       - "$PWD/deployment/postgres/docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d"
       - "$PWD/deployment/postgres/postgres.conf:/etc/postgresql/postgresql.conf"
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_DB: $POSTGRES_DB
       POSTGRES_USER: $POSTGRES_USER
@@ -22,13 +22,13 @@ services:
     image: redis:8.2-bookworm
     container_name: redis
     restart: always
-    command: redis-server /usr/local/etc/redis/redis-full.conf
+    command: redis-server /usr/local/etc/redis/redis-full.conf --requirepass "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"
     volumes:
       - "$PWD/deployment/redis/redis-full.conf:/usr/local/etc/redis/redis-full.conf"
       - "$PWD/deployment/redis/redis.conf:/usr/local/etc/redis/redis.conf"
       - "$PWD/deployment/redis/data:/data"
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     networks:
       - default
 
@@ -42,12 +42,16 @@ services:
     ports:
       - "8000:8000"
     environment:
-      PORSCHE_VERSION: $PORSCHE_VERSION
-      PORSCHE_DATABASES__default__DB: $PORSCHE_DATABASES__default__DB
-      PORSCHE_DATABASES__default__USER: $PORSCHE_DATABASES__default__USER
-      PORSCHE_DATABASES__default__PASSWORD: $PORSCHE_DATABASES__default__PASSWORD
-      PORSCHE_DATABASES__default__HOST: $PORSCHE_DATABASES__default__HOST
-      PORSCHE_DATABASES__default__PORT: $PORSCHE_DATABASES__default__PORT
+      PORSCHE_VERSION: ${PORSCHE_VERSION:-1.0.0}
+      PORSCHE_SECRET_KEY: ${PORSCHE_SECRET_KEY:?PORSCHE_SECRET_KEY is required}
+      PORSCHE_DATABASES__postgres__NAME: porsche
+      PORSCHE_DATABASES__postgres__USER: $POSTGRES_USER
+      PORSCHE_DATABASES__postgres__PASSWORD: $POSTGRES_PASSWORD
+      PORSCHE_DATABASES__postgres__HOST: postgres
+      PORSCHE_DATABASES__postgres__PORT: 5432
+      PORSCHE_REDIS_HOST: redis
+      PORSCHE_REDIS_PORT: 6379
+      PORSCHE_REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
     networks:
       - default
     depends_on:
