@@ -28,15 +28,18 @@ jobs:
         with:
           LANG: zh-TW
           OUTPUT_DIR: "docs"
+          README_PATH: "docs/README.zh.md"
 
       - name: Adding README - English
         uses: noHairMan/translate-readme@main
         with:
           LANG: en
           OUTPUT_DIR: "docs"
+          README_PATH: "docs/README.zh.md"
 
       - name: Adding README - Japanese
         uses: noHairMan/translate-readme@main
         with:
           LANG: ja
           OUTPUT_DIR: "docs"
+          README_PATH: "docs/README.zh.md"
