@@ -2,7 +2,10 @@
 
 [簡體中文](/docs/README.zh.md)\|[英語](/docs/README.en.md)\|[日本人](/docs/README.ja.md)\|[繁體中文](/docs/README.zh-TW.md)
 
-[![Python Version](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-blue.svg)](https://www.python.org/downloads/)![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/noHairMan/nhm-django-infra/build.yml)[![Coverage badge](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/noHairMan/nhm-django-infra/python-coverage-comment-action-data/endpoint.json)](https://htmlpreview.github.io/?https://github.com/noHairMan/nhm-django-infra/blob/python-coverage-comment-action-data/htmlcov/index.html)![GitHub License](https://img.shields.io/github/license/noHairMan/nhm-django-infra)
+[![Python Version](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-blue.svg)](https://www.python.org/downloads/)
+![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/noHairMan/nhm-django-infra/build.yml)
+[![Coverage badge](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/noHairMan/nhm-django-infra/python-coverage-comment-action-data/endpoint.json)](https://htmlpreview.github.io/?https://github.com/noHairMan/nhm-django-infra/blob/python-coverage-comment-action-data/htmlcov/index.html)
+![GitHub License](https://img.shields.io/github/license/noHairMan/nhm-django-infra)
 
 一個用於後端服務的輕量級 Django 5 + Django REST framework 腳手架，包含以下特性：
 
@@ -20,7 +23,7 @@
 
 -   部署/
     -   Dockerfile（基於 python:3.13-slim，內建 uv + gunicorn）
-    -   docker-compose.yaml（PostgreSQL 服務）
+    -   docker-compose.yaml（PostgreSQL、Redis 與應用）
     -   Gunicorn.py（wsgi_app=porsche.wsgi:application）
     -   postgres/（初始化腳本與 postgres.conf）
 -   原始碼/
@@ -52,11 +55,11 @@
     POSTGRES_INITDB_ARGS=--encoding=UTF8 --locale=en_US.utf8
 
     # Django / Dynaconf（PORSCHE_*）
-    # 重要：生产环境请覆盖 SECRET_KEY
+    # 重要：生产环境请覆盖 SECRET_KEY（docker compose 启动时必填）
     PORSCHE_SECRET_KEY=your-secret-key
     PORSCHE_DEBUG=true
 
-    # PostgreSQL 连接（若不设置则回退到 SQLite）
+    # PostgreSQL 连接（设置了 HOST 时启用，否则回退到 SQLite）
     PORSCHE_DATABASES__postgres__ENGINE=django.db.backends.postgresql
     PORSCHE_DATABASES__postgres__NAME=porsche
     PORSCHE_DATABASES__postgres__USER=postgres
@@ -109,31 +112,31 @@
 
     uv run python src/manage.py createsuperuser
 
-## Docker（本地 Postgres）
+## Docker 組合
 
-倉庫提供了一個最小化的 docker-compose.yaml（僅包含 Postgres）：
+compose 會啟動 PostgreSQL、Redis 和應用程式三個服務：
 
-1) 在專案根目錄準備 .env（至少包含）：
+1) 在專案根目錄準備 .env：
 
     POSTGRES_DB=porsche
     POSTGRES_USER=postgres
-    POSTGRES_PASSWORD=postgres
+    POSTGRES_PASSWORD=change-me
     POSTGRES_INITDB_ARGS=--encoding=UTF8 --locale=en_US.utf8
+    PORSCHE_SECRET_KEY=a-long-random-string
+    REDIS_PASSWORD=another-random-string
 
-2) 啟動：
+2) 啟動（在專案根目錄執行）：
 
     docker compose --env-file .env -f deployment/docker-compose.yaml up -d --build
 
-3) Postgres 對應到宿主機 5432 連接埠；資料/配置掛載在 deployment/postgres 下。
+3) 應用程式映射到 8000 連接埠；PostgreSQL（5432）和 Redis（6379）只綁定到 127.0.0.1；資料與設定掛載在 deployment/ 下。
 
-注意：此 compose 不會啟動 Django 應用；可在本地用 uv/pip 啟動，或自行擴充 compose 增加應用程式服務。
-
--   健康檢查：鏡像健康檢查路徑已指向`/api/health/`，可用於容器編排的 liveness/readiness。
+-   健康檢查：鏡像健康檢查路徑為`/api/health/`，可用於容器編排的 liveness/readiness。
 
 ## 建構應用鏡像（可選）
 
     # 在项目根目录（Docker 24+）执行
-    docker build -f deployment/Dockerfile -t nhm-django-infra:latest deployment
+    docker build -f deployment/Dockerfile -t nhm-django-infra:latest .
 
     # 运行示例
     docker run --rm -p 8000:8000 \
@@ -177,8 +180,17 @@ curl -s "http://127.0.0.1:8000/api/health/?version=1"
 ### 過濾、排序與權限
 
 -   過濾/搜尋：支持`?search=关键字`
--   排序：支持`?ordering=字段`或`?ordering=-created_at`
--   權限：可按需配置 DRF 權限類別與自訂權限，範例位於`porsche/core/restframework`
+-   排序：支持`?ordering=字段`或`?ordering=-create_time`
+-   所有介面預設要求登入（健康檢查除外）。管理員指內建`admin`角色或超級使用者：
+    -   公司、標籤：登入可讀，僅管理員可寫
+    -   使用者：僅管理員可建立和刪除；一般使用者只能檢視、修改自己，且無法修改自己的角色
+    -   角色：登入可讀
+-   權限類別位於`porsche/core/restframework/permissions.py`
+-   首個管理員：`uv run python src/manage.py createsuperuser`
+
+### MCP 服務
+
+`uv run python src/manage.py mcp --base_url http://localhost:8000`預設監聽`127.0.0.1:3002`，可用`--host`修改。 MCP 用戶端請求中的`Authorization`頭會原樣轉發給 API，權限與呼叫方一致，服務本身不保存憑證。
 
 ### OpenAPI 3 與架構
 
