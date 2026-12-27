@@ -6,11 +6,13 @@ from porsche.api.serializers.company import (
     CompanyUpdateSerializer,
 )
 from porsche.core.restframework import PorscheModelViewSet
+from porsche.core.restframework.permissions import IsAdminOrReadOnly
 from porsche.models import Company
 
 
 class CompanyViewSet(PorscheModelViewSet):
     queryset = Company.objects.all()
+    permission_classes = (IsAdminOrReadOnly,)
     list_serializer_class = CompanyListSerializer
     retrieve_serializer_class = CompanyRetrieveSerializer
     create_serializer_class = CompanyCreateSerializer

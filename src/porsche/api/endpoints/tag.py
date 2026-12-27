@@ -9,6 +9,7 @@ from porsche.core.restframework import (
     PorscheListModelMixin,
     PorscheRetrieveModelMixin,
 )
+from porsche.core.restframework.permissions import IsAdminOrReadOnly
 from porsche.core.restframework.viewsets import PorscheGenericViewSet
 from porsche.models import Tag
 
@@ -21,6 +22,7 @@ class TagViewSet(
     PorscheGenericViewSet,
 ):
     queryset = Tag.objects.all()
+    permission_classes = (IsAdminOrReadOnly,)
     create_serializer_class = TagCreateSerializer
     list_serializer_class = TagListSerializer
     retrieve_serializer_class = TagRetrieveSerializer

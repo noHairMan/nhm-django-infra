@@ -69,3 +69,15 @@ class PorscheAPITestCase(PorscheGenericTestCase, APITestCase):
     def setUp(self):
         super().setUp()
         invalidate_all()
+
+    def login_as_admin(self) -> User:
+        """让 `self.client` 以内置 `admin` 角色的用户发起请求。"""
+        admin, _ = User.objects.get_or_create(
+            username="sdet_admin",
+            defaults={
+                "email": "sdet_admin@example.com",
+                "role": get_object(Role, category=Role.Category.BUILTIN, name=Role.BuiltInName.ADMIN),
+            },
+        )
+        self.client.force_authenticate(admin)
+        return admin

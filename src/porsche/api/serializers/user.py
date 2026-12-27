@@ -1,4 +1,5 @@
 from django.contrib.auth.hashers import make_password
+from django.utils.translation import gettext_lazy
 from rest_framework import serializers
 
 from porsche.core.restframework import (
@@ -6,6 +7,7 @@ from porsche.core.restframework import (
     PorschePasswordField,
     PorschePhoneField,
     PorscheUniqueTogetherValidator,
+    is_admin,
 )
 from porsche.models import Role, User
 
@@ -76,3 +78,9 @@ class UserUpdateSerializer(PorscheModelSerializer):
         model = User
         fields = ("username", "phone", "email", "role")
         validators = user_validators
+
+    def validate_role(self, role):
+        request = self.context.get("request")
+        if request and role.uid != self.instance.role_id and not is_admin(request.user):
+            raise serializers.ValidationError(gettext_lazy("Only administrators can change the role."))
+        return role

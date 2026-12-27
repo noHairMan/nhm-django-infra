@@ -3,6 +3,7 @@ from .fields import *
 from .generics import *
 from .mixins import *
 from .pagination import *
+from .permissions import *
 from .request import *
 from .response import *
 from .router import *
@@ -34,4 +35,7 @@ __all__ = [
     "PorschePhoneField",
     "PorscheUniqueTogetherValidator",
     "PorscheGenericViewSet",
+    "IsAdmin",
+    "IsAdminOrReadOnly",
+    "is_admin",
 ]
