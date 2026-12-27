@@ -2,7 +2,10 @@
 
 [Simplified Chinese](/docs/README.zh.md)\|[English](/docs/README.en.md)\|[Japanese](/docs/README.ja.md)\|[Traditional Chinese](/docs/README.zh-TW.md)
 
-[![Python Version](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-blue.svg)](https://www.python.org/downloads/)![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/noHairMan/nhm-django-infra/build.yml)[![Coverage badge](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/noHairMan/nhm-django-infra/python-coverage-comment-action-data/endpoint.json)](https://htmlpreview.github.io/?https://github.com/noHairMan/nhm-django-infra/blob/python-coverage-comment-action-data/htmlcov/index.html)![GitHub License](https://img.shields.io/github/license/noHairMan/nhm-django-infra)
+[![Python Version](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-blue.svg)](https://www.python.org/downloads/)
+![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/noHairMan/nhm-django-infra/build.yml)
+[![Coverage badge](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/noHairMan/nhm-django-infra/python-coverage-comment-action-data/endpoint.json)](https://htmlpreview.github.io/?https://github.com/noHairMan/nhm-django-infra/blob/python-coverage-comment-action-data/htmlcov/index.html)
+![GitHub License](https://img.shields.io/github/license/noHairMan/nhm-django-infra)
 
 A lightweight Django 5 + Django REST framework scaffolding for backend services, including the following features:
 
@@ -20,7 +23,7 @@ A lightweight Django 5 + Django REST framework scaffolding for backend services,
 
 -   deployment/
     -   Dockerfile (based on python:3.13-slim, built-in uv + gunicorn)
-    -   docker-compose.yaml (PostgreSQL service)
+    -   docker-compose.yaml (PostgreSQL, Redis and Applications)
     -   gunicorn.py（wsgi_app=porsche.wsgi:application）
     -   postgres/ (initialization script and postgres.conf)
 -   src/
@@ -52,11 +55,11 @@ Example .env:
     POSTGRES_INITDB_ARGS=--encoding=UTF8 --locale=en_US.utf8
 
     # Django / Dynaconf（PORSCHE_*）
-    # 重要：生产环境请覆盖 SECRET_KEY
+    # 重要：生产环境请覆盖 SECRET_KEY（docker compose 启动时必填）
     PORSCHE_SECRET_KEY=your-secret-key
     PORSCHE_DEBUG=true
 
-    # PostgreSQL 连接（若不设置则回退到 SQLite）
+    # PostgreSQL 连接（设置了 HOST 时启用，否则回退到 SQLite）
     PORSCHE_DATABASES__postgres__ENGINE=django.db.backends.postgresql
     PORSCHE_DATABASES__postgres__NAME=porsche
     PORSCHE_DATABASES__postgres__USER=postgres
@@ -84,7 +87,7 @@ illustrate:
 
 Use uv (recommended):
 
-1) 安装 uv（<https://docs.astral.sh/uv/）>2) Execute in the project root directory:
+1) Install uv(<https://docs.astral.sh/uv/）>2) Execute in the project root directory:
 
     - 同步依赖：`uv sync`
     - 激活虚拟环境：`source .venv/bin/activate`（或直接使用 `uv run`）
@@ -109,31 +112,31 @@ Optional: Create a superuser
 
     uv run python src/manage.py createsuperuser
 
-## Docker (native Postgres)
+## Docker Compose
 
-The repository provides a minimal docker-compose.yaml (containing only Postgres):
+compose will start PostgreSQL, Redis and application services:
 
-1) Prepare .env in the project root directory (containing at least):
+1) Prepare .env in the project root directory:
 
     POSTGRES_DB=porsche
     POSTGRES_USER=postgres
-    POSTGRES_PASSWORD=postgres
+    POSTGRES_PASSWORD=change-me
     POSTGRES_INITDB_ARGS=--encoding=UTF8 --locale=en_US.utf8
+    PORSCHE_SECRET_KEY=a-long-random-string
+    REDIS_PASSWORD=another-random-string
 
-2) Start:
+2) Start (execute in the project root directory):
 
     docker compose --env-file .env -f deployment/docker-compose.yaml up -d --build
 
-3) Postgres is mapped to port 5432 of the host; data/configuration is mounted under deployment/postgres.
+3) The application is mapped to port 8000; PostgreSQL (5432) and Redis (6379) are only bound to 127.0.0.1; data and configuration are mounted under deployment/.
 
-Note: This compose will not start the Django application; you can start it locally with uv/pip, or extend compose by yourself to add application services.
-
--   Health check: The image health check path has been pointed to`/api/health/`, which can be used for liveness/readiness of container orchestration.
+-   Health check: The image health check path is`/api/health/`, which can be used for liveness/readiness of container orchestration.
 
 ## Build application image (optional)
 
     # 在项目根目录（Docker 24+）执行
-    docker build -f deployment/Dockerfile -t nhm-django-infra:latest deployment
+    docker build -f deployment/Dockerfile -t nhm-django-infra:latest .
 
     # 运行示例
     docker run --rm -p 8000:8000 \
@@ -177,8 +180,17 @@ Add more interfaces under src/porsche/api/endpoints/ and aggregate them in src/p
 ### Filtering, sorting and permissions
 
 -   Filter/Search: Supported`?search=关键字`
--   Sort: Support`?ordering=字段`or`?ordering=-created_at`
--   Permissions: DRF permission classes and custom permissions can be configured as needed, examples are at`porsche/core/restframework`
+-   Sort: Support`?ordering=字段`or`?ordering=-create_time`
+-   All interfaces require login by default (except health check). Administrator refers to the built-in`admin`Role or super user:
+    -   Company, label: readable by login, writable only by administrators
+    -   User: Only administrators can create and delete; ordinary users can only view and modify themselves, and cannot modify their roles.
+    -   Role: Login readable
+-   The permission class is located at`porsche/core/restframework/permissions.py`
+-   First administrator:`uv run python src/manage.py createsuperuser`
+
+### MCP service
+
+`uv run python src/manage.py mcp --base_url http://localhost:8000`Default listening`127.0.0.1:3002`, available`--host`Revise. in MCP client request`Authorization`The header is forwarded to the API unchanged, the permissions are consistent with the caller, and the service itself does not save the credentials.
 
 ### OpenAPI 3 与 Schema
 
