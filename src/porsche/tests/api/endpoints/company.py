@@ -1,4 +1,4 @@
-from porsche.core.restframework import PorscheAPITestCase
+from porsche.core.restframework.test import PorscheAPITestCase
 from porsche.models.company import Company
 from porsche.models.enums import BusinessCode
 

@@ -24,7 +24,7 @@
 
 - deployment/
     - Dockerfile（基于 python:3.13-slim，内置 uv + gunicorn）
-    - docker-compose.yaml（PostgreSQL 服务）
+    - docker-compose.yaml（PostgreSQL、Redis 与应用）
     - gunicorn.py（wsgi_app=porsche.wsgi:application）
     - postgres/（初始化脚本与 postgres.conf）
 - src/
@@ -57,11 +57,11 @@ POSTGRES_PASSWORD=postgres
 POSTGRES_INITDB_ARGS=--encoding=UTF8 --locale=en_US.utf8
 
 # Django / Dynaconf（PORSCHE_*）
-# 重要：生产环境请覆盖 SECRET_KEY
+# 重要：生产环境请覆盖 SECRET_KEY（docker compose 启动时必填）
 PORSCHE_SECRET_KEY=your-secret-key
 PORSCHE_DEBUG=true
 
-# PostgreSQL 连接（若不设置则回退到 SQLite）
+# PostgreSQL 连接（设置了 HOST 时启用，否则回退到 SQLite）
 PORSCHE_DATABASES__postgres__ENGINE=django.db.backends.postgresql
 PORSCHE_DATABASES__postgres__NAME=porsche
 PORSCHE_DATABASES__postgres__USER=postgres
@@ -114,36 +114,36 @@ PORSCHE_DATABASES__postgres__PORT=5432
 uv run python src/manage.py createsuperuser
 ```
 
-## Docker（本地 Postgres）
+## Docker Compose
 
-仓库提供了一个最小化的 docker-compose.yaml（仅包含 Postgres）：
+compose 会启动 PostgreSQL、Redis 和应用三个服务：
 
-1) 在项目根目录准备 .env（至少包含）：
+1) 在项目根目录准备 .env：
 
 ```
 POSTGRES_DB=porsche
 POSTGRES_USER=postgres
-POSTGRES_PASSWORD=postgres
+POSTGRES_PASSWORD=change-me
 POSTGRES_INITDB_ARGS=--encoding=UTF8 --locale=en_US.utf8
+PORSCHE_SECRET_KEY=a-long-random-string
+REDIS_PASSWORD=another-random-string
 ```
 
-2) 启动：
+2) 启动（在项目根目录执行）：
 
 ```
 docker compose --env-file .env -f deployment/docker-compose.yaml up -d --build
 ```
 
-3) Postgres 映射到宿主机 5432 端口；数据/配置挂载在 deployment/postgres 下。
+3) 应用映射到 8000 端口；PostgreSQL（5432）和 Redis（6379）只绑定到 127.0.0.1；数据与配置挂载在 deployment/ 下。
 
-注意：该 compose 不会启动 Django 应用；可在本地用 uv/pip 启动，或自行扩展 compose 增加应用服务。
-
-- 健康检查：镜像健康检查路径已指向 `/api/health/`，可用于容器编排的 liveness/readiness。
+- 健康检查：镜像健康检查路径为 `/api/health/`，可用于容器编排的 liveness/readiness。
 
 ## 构建应用镜像（可选）
 
 ```
 # 在项目根目录（Docker 24+）执行
-docker build -f deployment/Dockerfile -t nhm-django-infra:latest deployment
+docker build -f deployment/Dockerfile -t nhm-django-infra:latest .
 
 # 运行示例
 docker run --rm -p 8000:8000 \
@@ -188,8 +188,17 @@ curl -s "http://127.0.0.1:8000/api/health/?version=1"
 ### 过滤、排序与权限
 
 - 过滤/搜索：支持 `?search=关键字`
-- 排序：支持 `?ordering=字段` 或 `?ordering=-created_at`
-- 权限：可按需配置 DRF 权限类与自定义权限，示例位于 `porsche/core/restframework`
+- 排序：支持 `?ordering=字段` 或 `?ordering=-create_time`
+- 所有接口默认要求登录（健康检查除外）。管理员指内置 `admin` 角色或超级用户：
+    - 公司、标签：登录可读，仅管理员可写
+    - 用户：仅管理员可创建和删除；普通用户只能查看、修改自己，且不能修改自己的角色
+    - 角色：登录可读
+- 权限类位于 `porsche/core/restframework/permissions.py`
+- 首个管理员：`uv run python src/manage.py createsuperuser`
+
+### MCP 服务
+
+`uv run python src/manage.py mcp --base_url http://localhost:8000` 默认监听 `127.0.0.1:3002`，可用 `--host` 修改。MCP 客户端请求中的 `Authorization` 头会原样转发给 API，权限与调用方一致，服务本身不保存凭据。
 
 ### OpenAPI 3 与 Schema
 

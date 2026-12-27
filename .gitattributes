@@ -1,0 +1,2 @@
+# 容器内执行的脚本必须是 LF，否则 Windows 检出后构建的镜像无法启动
+*.sh text eol=lf

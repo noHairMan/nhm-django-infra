@@ -3,7 +3,7 @@ from unittest.mock import patch
 from uuid import UUID, uuid4
 
 from porsche.core.django.db.models.base import get_object
-from porsche.core.restframework import PorscheAPITestCase
+from porsche.core.restframework.test import PorscheAPITestCase
 from porsche.models import Company, CompanyTag, Tag
 
 

@@ -1,7 +1,7 @@
 from django.core.exceptions import ValidationError
 
 from porsche.core.django.validators import PasswordValidator, PhoneValidator
-from porsche.core.restframework import PorscheAPITestCase
+from porsche.core.restframework.test import PorscheAPITestCase
 
 
 class TestValidators(PorscheAPITestCase):

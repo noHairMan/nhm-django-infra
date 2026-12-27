@@ -4,6 +4,7 @@ services:
     container_name: postgres
     restart: always
     shm_size: 128mb
+    command: postgres -c config_file=/etc/postgresql/postgresql.conf
     volumes:
       - "$PWD/deployment/postgres/data:/var/lib/postgresql/data"
       - "$PWD/deployment/postgres/docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d"

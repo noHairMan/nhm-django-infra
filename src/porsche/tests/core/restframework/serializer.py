@@ -1,4 +1,7 @@
-from porsche.core.restframework import PorscheAPITestCase, PorscheModelSerializer
+from porsche.core.restframework import (
+    PorscheModelSerializer,
+)
+from porsche.core.restframework.test import PorscheAPITestCase
 from porsche.models import Company
 
 

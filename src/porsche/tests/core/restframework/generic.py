@@ -3,12 +3,12 @@ from typing import Any
 from rest_framework.response import Response
 
 from porsche.core.restframework import (
-    PorscheAPITestCase,
     PorscheGenericAPIView,
     PorscheResponse,
     PorscheSerializer,
     PorscheServerException,
 )
+from porsche.core.restframework.test import PorscheAPITestCase
 from porsche.models.enums import ViewAction
 
 

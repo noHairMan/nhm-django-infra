@@ -2,7 +2,7 @@ from django.contrib.auth.hashers import make_password
 
 from porsche.api.serializers.user import RoleListSerializer, UserCreateSerializer
 from porsche.core.django.db.models import get_object
-from porsche.core.restframework import PorscheAPITestCase
+from porsche.core.restframework.test import PorscheAPITestCase
 from porsche.models import Role
 
 

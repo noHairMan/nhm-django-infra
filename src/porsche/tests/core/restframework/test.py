@@ -1,6 +1,6 @@
 from rest_framework.test import RequestsClient
 
-from porsche.core.restframework import PorscheAPIRequestFactory, PorscheAPITestCase
+from porsche.core.restframework.test import PorscheAPIRequestFactory, PorscheAPITestCase
 
 
 class TestRestFrameworkTest(PorscheAPITestCase):

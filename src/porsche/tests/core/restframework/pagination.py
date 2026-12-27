@@ -1,9 +1,9 @@
 from porsche.core.restframework import (
-    PorscheAPITestCase,
     PorschePageNumberPagination,
     PorscheRequest,
     PorscheResponse,
 )
+from porsche.core.restframework.test import PorscheAPITestCase
 from porsche.models import Tag
 
 

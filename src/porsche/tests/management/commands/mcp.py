@@ -12,7 +12,7 @@ import httpx
 from django.core.management import call_command
 from django.test import SimpleTestCase
 
-from porsche.core.restframework import PorscheAPITestCase
+from porsche.core.restframework.test import PorscheAPITestCase
 from porsche.management.commands.mcp import Command, forward_authorization
 
 

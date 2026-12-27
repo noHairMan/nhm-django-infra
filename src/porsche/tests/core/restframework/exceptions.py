@@ -1,5 +1,5 @@
 from porsche.core.exceptions import PorscheException
-from porsche.core.restframework import PorscheAPITestCase
+from porsche.core.restframework.test import PorscheAPITestCase
 
 
 class TestPorscheException(PorscheAPITestCase):
