@@ -1,9 +1,9 @@
+from collections import Counter
 from typing import Any, Iterable, Optional, override
 from uuid import uuid4
 
-from django.conf import settings
-from django.db import transaction
-from django.db.models import Manager, Model, fields
+from django.db import models, transaction
+from django.db.models import ForeignObjectRel, Manager, Model, ProtectedError, fields
 from django.db.models.base import ModelBase
 from django.utils.translation import gettext_lazy
 
@@ -55,22 +55,59 @@ class PorscheModel(Model, metaclass=PorscheModelBase):
         keep_parents: bool = False,
         soft: bool = True,
     ) -> tuple[int, dict[str, int]]:
-        with transaction.atomic(using=using, savepoint=False):
-            if soft:
-                soft_count = 1
-                soft_delete_objects = {}
-                for relation in self.get_related_objects():
-                    related_objects = getattr(self, relation.get_accessor_name()).all()
-                    for obj in related_objects:
-                        count, related_dict = obj.delete(using=using, soft=True)
-                        soft_delete_objects |= related_dict
-                        soft_count += count
+        if not soft:
+            with transaction.atomic(using=using, savepoint=False):
+                return super().delete(using, keep_parents)
 
-                self.deleted = True
-                self.save(update_fields=["deleted"], using=using)
+        counter = Counter()
+        # 任何一层被 PROTECT 拒绝时，整棵级联树一起回滚
+        with transaction.atomic(using=using):
+            self._soft_delete(using, counter)
+        return counter.total(), dict(counter)
 
-                return soft_count, (soft_delete_objects | {f"{settings.APP}.{self.__class__.__name__}": 1})
-            return super().delete(using, keep_parents)
+    def _soft_delete(self, using: Any | None, counter: Counter) -> None:
+        """软删除自身，并按各反向关系的 `on_delete` 处理引用方。"""
+        # 先标记自身，使循环引用能够终止
+        self.deleted = True
+        self.save(update_fields=["deleted"], using=using)
+        counter[self._meta.label] += 1
+
+        for relation in self.get_related_objects():
+            self._apply_on_delete(relation, using, counter)
+
+    def _apply_on_delete(self, relation: ForeignObjectRel, using: Any | None, counter: Counter) -> None:
+        on_delete, field = relation.on_delete, relation.field
+        if on_delete is models.DO_NOTHING:
+            return
+
+        # 一对一和一对多统一按外键查询
+        queryset = relation.related_model._base_manager.db_manager(using).filter(**{field.name: self})
+        is_soft_deletable = issubclass(relation.related_model, PorscheModel)
+        if is_soft_deletable:
+            queryset = queryset.filter(deleted=False)
+        related_objects = list(queryset)
+        if not related_objects:
+            return
+
+        if on_delete in (models.PROTECT, models.RESTRICT) or (on_delete is models.CASCADE and not is_soft_deletable):
+            raise ProtectedError(
+                f"Cannot delete {self._meta.label}: referenced by {relation.related_model._meta.label}.{field.name}",
+                set(related_objects),
+            )
+        if on_delete is models.CASCADE:
+            for obj in related_objects:
+                obj._soft_delete(using, counter)
+            return
+
+        if on_delete is models.SET_NULL:
+            value = None
+        elif on_delete is models.SET_DEFAULT:
+            value = field.get_default()
+        else:
+            raise NotImplementedError(f"Soft delete does not support the on_delete of {field}")
+        for obj in related_objects:
+            setattr(obj, field.attname, value)
+            obj.save(update_fields=[field.name], using=using)
 
     @override
     def save(
