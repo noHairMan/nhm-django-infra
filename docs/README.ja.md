@@ -2,7 +2,10 @@
 
 [簡体字中国語](/docs/README.zh.md)\|[英語](/docs/README.en.md)\|[日本語](/docs/README.ja.md)\|[繁体中文](/docs/README.zh-TW.md)
 
-[![Python Version](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-blue.svg)](https://www.python.org/downloads/)![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/noHairMan/nhm-django-infra/build.yml)[![Coverage badge](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/noHairMan/nhm-django-infra/python-coverage-comment-action-data/endpoint.json)](https://htmlpreview.github.io/?https://github.com/noHairMan/nhm-django-infra/blob/python-coverage-comment-action-data/htmlcov/index.html)![GitHub License](https://img.shields.io/github/license/noHairMan/nhm-django-infra)
+[![Python Version](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-blue.svg)](https://www.python.org/downloads/)
+![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/noHairMan/nhm-django-infra/build.yml)
+[![Coverage badge](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/noHairMan/nhm-django-infra/python-coverage-comment-action-data/endpoint.json)](https://htmlpreview.github.io/?https://github.com/noHairMan/nhm-django-infra/blob/python-coverage-comment-action-data/htmlcov/index.html)
+![GitHub License](https://img.shields.io/github/license/noHairMan/nhm-django-infra)
 
 バックエンド サービス用の軽量の Django 5 + Django REST フレームワーク スキャフォールディングには、次の機能が含まれます。
 
@@ -13,14 +16,14 @@
 -   Gunicorn 構成と Docker サンプルを提供する
 -   依存関係の管理には uv を使用することをお勧めします
 -   OpenAPI 3 (カスタマイズされた AutoSchema、統合された PyYAML) をサポートし、インターフェイス仕様の生成とリリースを容易にします。
--   フィルタリングと並べ替えをサポートするための権限の例と組み込みの FilterBackend (検索/順序付け) を提供します
+-   フィルタリングと並べ替えをサポートするための権限の例と組み込みの FilterBackend (検索/順序付け) を提供します。
 -   共同デバッグと自動化を容易にするためのシンプルなリクエスト/テスト ツール (request_client) を提供します。
 
 ## プロジェクトの構造（概要）
 
 -   導入/
     -   Dockerfile (Python:3.13-slim ベース、組み込み uv + gunicorn)
-    -   docker-compose.yaml (PostgreSQL サービス)
+    -   docker-compose.yaml (PostgreSQL、Redis、およびアプリケーション)
     -   gunicorn.py（wsgi_app=porsche.wsgi:application）
     -   postgres/ (初期化スクリプトとpostgres.conf)
 -   ソース/
@@ -52,11 +55,11 @@
     POSTGRES_INITDB_ARGS=--encoding=UTF8 --locale=en_US.utf8
 
     # Django / Dynaconf（PORSCHE_*）
-    # 重要：生产环境请覆盖 SECRET_KEY
+    # 重要：生产环境请覆盖 SECRET_KEY（docker compose 启动时必填）
     PORSCHE_SECRET_KEY=your-secret-key
     PORSCHE_DEBUG=true
 
-    # PostgreSQL 连接（若不设置则回退到 SQLite）
+    # PostgreSQL 连接（设置了 HOST 时启用，否则回退到 SQLite）
     PORSCHE_DATABASES__postgres__ENGINE=django.db.backends.postgresql
     PORSCHE_DATABASES__postgres__NAME=porsche
     PORSCHE_DATABASES__postgres__USER=postgres
@@ -109,31 +112,31 @@ UV を使用します (推奨):
 
     uv run python src/manage.py createsuperuser
 
-## Docker (ネイティブ Postgres)
+## Docker Compose
 
-リポジトリは、最小限の docker-compose.yaml (Postgres のみを含む) を提供します。
+compose は PostgreSQL、Redis、およびアプリケーション サービスを開始します。
 
-1) プロジェクトのルート ディレクトリに .env を準備します (少なくとも次のものを含みます)。
+1) プロジェクトのルート ディレクトリに .env を準備します。
 
     POSTGRES_DB=porsche
     POSTGRES_USER=postgres
-    POSTGRES_PASSWORD=postgres
+    POSTGRES_PASSWORD=change-me
     POSTGRES_INITDB_ARGS=--encoding=UTF8 --locale=en_US.utf8
+    PORSCHE_SECRET_KEY=a-long-random-string
+    REDIS_PASSWORD=another-random-string
 
-2) 開始:
+2) 開始 (プロジェクトのルート ディレクトリで実行):
 
     docker compose --env-file .env -f deployment/docker-compose.yaml up -d --build
 
-3) Postgres はホストのポート 5432 にマッピングされます。 data/configuration は、deployment/postgres の下にマウントされます。
+3) アプリケーションはポート 8000 にマッピングされます。 PostgreSQL (5432) と Redis (6379) は 127.0.0.1 にのみバインドされます。データと構成は、deployment/ の下にマウントされます。
 
-注: この作成では Django アプリケーションは起動しません。 uv/pip を使用してローカルで開始することも、Compose を自分で拡張してアプリケーション サービスを追加することもできます。
-
--   ヘルスチェック: イメージヘルスチェックのパスが指定されています`/api/health/`、コンテナ オーケストレーションの稼働状態/準備状態に使用できます。
+-   ヘルスチェック: イメージヘルスチェックのパスは次のとおりです。`/api/health/`、コンテナ オーケストレーションの稼働状態/準備状態に使用できます。
 
 ## アプリケーションイメージのビルド (オプション)
 
     # 在项目根目录（Docker 24+）执行
-    docker build -f deployment/Dockerfile -t nhm-django-infra:latest deployment
+    docker build -f deployment/Dockerfile -t nhm-django-infra:latest .
 
     # 运行示例
     docker run --rm -p 8000:8000 \
@@ -142,8 +145,8 @@ UV を使用します (推奨):
 
 例証します:
 
--   ビルド時の依存関係は、uv.lock と pyproject.toml から取得されます。
--   入口はガニコーンです。
+-   ビルド時の依存関係は、uv.lock と pyproject.toml から得られます。
+-   入口はガニコーン。
 -   Compose で Postgres に接続するには、ネットワークに到達可能であり、PORSCHE_DATABASES\_\_... 環境変数が正しく設定されていることを確認してください。
 
 ## APIの例
@@ -151,7 +154,7 @@ UV を使用します (推奨):
 ヘルスチェック:
 
 -   パス：`GET /api/health/`
--   応答 (統合構造):
+-   応答 (統一構造):
 
 ```json
 {
@@ -172,13 +175,22 @@ curl -s http://127.0.0.1:8000/api/health/
 curl -s "http://127.0.0.1:8000/api/health/?version=1"
 ```
 
-src/porsche/api/endpoints/ の下にさらにインターフェイスを追加し、src/porsche/urls.py に集約します。
+src/porsche/api/endpoints/ の下にインターフェイスをさらに追加し、src/porsche/urls.py に集約します。
 
 ### フィルタリング、並べ替え、権限
 
 -   フィルタ/検索: サポート`?search=关键字`
--   並べ替え: サポート`?ordering=字段`または`?ordering=-created_at`
--   権限: DRF 権限クラスとカスタム権限は必要に応じて構成できます。例は次のとおりです。`porsche/core/restframework`
+-   並べ替え: サポート`?ordering=字段`または`?ordering=-create_time`
+-   すべてのインターフェースはデフォルトでログインを必要とします (ヘルスチェックを除く)。管理者はビルトインを参照します`admin`役割またはスーパーユーザー:
+    -   会社、ラベル: ログインで読み取り可能、管理者のみ書き込み可能
+    -   ユーザー: 管理者のみが作成および削除できます。一般ユーザーは自分自身の表示と変更のみが可能で、自分の役割を変更することはできません。
+    -   役割: ログイン読み取り可能
+-   権限クラスは次の場所にあります。`porsche/core/restframework/permissions.py`
+-   最初の管理者:`uv run python src/manage.py createsuperuser`
+
+### MCPサービス
+
+`uv run python src/manage.py mcp --base_url http://localhost:8000`デフォルトのリスニング`127.0.0.1:3002`，可用`--host`改訂。 MCP クライアントリクエスト内`Authorization`ヘッダーは変更されずに API に転送され、アクセス許可は呼び出し元と一致し、サービス自体は資格情報を保存しません。
 
 ### OpenAPI 3 とスキーマ
 
@@ -203,7 +215,7 @@ src/porsche/api/endpoints/ の下にさらにインターフェイスを追加�
     -   または`python src/manage.py test porsche`
 
 -   マルチバージョンのローカルテストには tox を使用します。
-    -   プレフィックス:`pip install tox`(構成は統合されています)`tox-uv`)
+    -   プレフィックス:`pip install tox`(構成は統合されています`tox-uv`)
     -   サポートされているすべてのバージョン (py312、py313、py314) を実行します。`tox`
     -   指定されたバージョンを実行します。`tox -e py313`
 
